@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Technical Service Report (CM-F21)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function() {
+      const saved = localStorage.getItem('chyromed_theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+    })();
+  </script>
+  <style>
+    :root, [data-theme="light"] {
+      --screen-bg: #eef4f6;
+      --bar-bg: #ffffff;
+      --bar-border: #dce5ec;
+      --bar-text: #0f172a;
+      --bar-sec-bg: #f1f5f9;
+      --bar-sec-text: #0f172a;
+      --bar-accent: #009b86;
+      --bar-accent-hover: #008270;
+    }
+    [data-theme="dark"] {
+      --screen-bg: #1e1f22;
+      --bar-bg: #2b2d30;
+      --bar-border: #43454a;
+      --bar-text: #dfe1e5;
+      --bar-sec-bg: #393b40;
+      --bar-sec-text: #dfe1e5;
+      --bar-accent: #3574f0;
+      --bar-accent-hover: #4682fa;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--screen-bg);
+      font-family: Calibri, Arial, Helvetica, sans-serif;
+      color: #000;
+    }
+
+    .toolbar {
+      max-width: 210mm;
+      margin: 0 auto 16px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--bar-bg);
+      color: var(--bar-text);
+      border: 1px solid var(--bar-border);
+      padding: 12px 16px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .toolbar-left {
+      font-size: 0.92rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar button, .toolbar a {
+      background: var(--bar-accent);
+      color: #ffffff;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      font-family: inherit;
+      transition: background-color 0.15s, border-color 0.15s;
+    }
+
+    .toolbar button:hover, .toolbar a:hover {
+      background: var(--bar-accent-hover);
+    }
+
+    .toolbar button.secondary, .toolbar a.secondary {
+      background: var(--bar-sec-bg);
+      color: var(--bar-sec-text);
+      border-color: var(--bar-border);
+    }
+
+    .toolbar button.secondary:hover, .toolbar a.secondary:hover {
+      border-color: var(--bar-accent);
+    }
+
+    .page {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      background: #fff;
+      padding: 11mm 9mm 8mm 9mm;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Header */
+    .top-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .company-logo {
+      height: 46px;
+      width: auto;
+      object-fit: contain;
+      display: block;
+    }
+    .company-header {
+      text-align: right;
+      color: #2aa198;
+      font-size: 9pt;
+      line-height: 1.3;
+    }
+    .company-header .company-name {
+      font-weight: 700;
+      font-size: 9.5pt;
+    }
+
+    /* Two-column top & middle rows */
+    .two-col {
+      display: grid;
+      grid-template-columns: 46.5% 50.5%;
+      justify-content: space-between;
+      margin-bottom: 11px;
+    }
+
+    .box {
+      border: 1.5px solid #000;
+    }
+
+    .box-header {
+      display: flex;
+      align-items: center;
+      border-bottom: 1.5px solid #000;
+      font-weight: 700;
+      font-size: 11.5pt;
+      height: 28px;
+    }
+
+    .box-letter {
+      width: 26px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1.5px solid #000;
+      flex-shrink: 0;
+    }
+
+    .box-title {
+      padding: 0 8px;
+      flex: 1;
+    }
+
+    .box-title.center {
+      text-align: center;
+    }
+
+    .box-body {
+      padding: 5px 8px;
+      font-size: 9.5pt;
+    }
+
+    /* Editable fields */
+    .field-line {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 2px;
+    }
+
+    .lbl {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    input[type="text"], textarea {
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 9.5pt;
+      color: #000;
+      width: 100%;
+      padding: 1px 2px;
+    }
+
+    input[type="text"]:focus, textarea:focus {
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    textarea {
+      resize: none;
+      line-height: 1.3;
+    }
+
+    .underline-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      margin: 12px 6px 12px 6px;
+      font-size: 9pt;
+    }
+
+    .underline-row .u-lbl {
+      width: 96px;
+      flex-shrink: 0;
+    }
+
+    .underline-row input {
+      border-bottom: 1px solid #000;
+      padding: 2px 4px;
+      font-size: 9.5pt;
+      text-align: center;
+    }
+
+    /* Section B */
+    .equip-body {
+      padding: 10px 10px;
+      font-size: 9.5pt;
+      min-height: 112px;
+    }
+
+    .equip-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .equip-num {
+      width: 18px;
+      text-align: center;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+
+    /* Section C */
+    .service-body {
+      padding: 10px 12px 8px 12px;
+      font-size: 9.5pt;
+      min-height: 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .check-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      row-gap: 14px;
+      column-gap: 16px;
+      margin-top: 2px;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-right: 14px;
+    }
+
+    .cb-box {
+      width: 24px;
+      height: 22px;
+      border: 1.5px solid #000;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      font-size: 14pt;
+      font-weight: 700;
+      line-height: 1;
+      background: #fff;
+    }
+
+    .others-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .others-row input {
+      border-bottom: 1px solid #000;
+      padding: 1px 4px;
+    }
+
+    /* Section D */
+    .report-box {
+      border: 1.5px solid #000;
+      margin-bottom: 12px;
+    }
+
+    .report-section {
+      padding: 5px 10px 8px 20px;
+      border-bottom: 1.5px solid #000;
+    }
+
+    .report-section:last-child {
+      border-bottom: none;
+    }
+
+    .report-section .lbl {
+      display: block;
+      font-size: 9.5pt;
+      margin-bottom: 4px;
+    }
+
+    .report-section textarea {
+      width: 100%;
+      font-size: 9.5pt;
+    }
+
+    /* Section E */
+    .ack-box {
+      border: 1.5px solid #000;
+      margin-bottom: 8px;
+    }
+
+    .ack-grid {
+      display: grid;
+      grid-template-columns: 33.5% 66.5%;
+    }
+
+    .ack-sig {
+      height: 70px;
+      border-bottom: 1.5px solid #000;
+      padding: 6px 8px;
+      display: flex;
+      align-items: flex-end;
+    }
+
+    .ack-sig.left {
+      border-right: 1.5px solid #000;
+    }
+
+    .ack-label {
+      text-align: center;
+      font-size: 9.5pt;
+      padding: 4px 6px;
+    }
+
+    .ack-label.left {
+      border-right: 1.5px solid #000;
+    }
+
+    /* Attachments */
+    .attachments-section {
+      display: none;
+      margin-top: 14px;
+      page-break-before: auto;
+    }
+    .attachments-section.has-items {
+      display: block;
+    }
+    .attachments-title {
+      font-weight: 700;
+      font-size: 11pt;
+      margin-bottom: 8px;
+      border-bottom: 1.5px solid #000;
+      padding-bottom: 3px;
+    }
+    .attachment-img-wrap {
+      margin-bottom: 10px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .attachment-img-wrap img {
+      width: 100%;
+      height: auto;
+      max-height: 245mm;
+      object-fit: contain;
+      display: block;
+      border: 1px solid #cbd5e1;
+    }
+
+    /* Footer */
+    .doc-footer {
+      display: flex;
+      justify-content: space-between;
+      font-size: 7.5pt;
+      padding-top: 4px;
+    }
+
+    .print-mirror {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm 9mm 14mm 9mm;
+        @bottom-left {
+          content: "Doc. No.: CM-CSR Rev. 0 Effective date: 18-08-2018";
+          font-family: Calibri, Arial, Helvetica, sans-serif;
+          font-size: 7.5pt;
+          color: #000;
+          vertical-align: top;
+          padding-top: 2mm;
+        }
+        @bottom-right {
+          content: "Page " counter(page) "/" counter(pages);
+          font-family: Calibri, Arial, Helvetica, sans-serif;
+          font-size: 7.5pt;
+          color: #000;
+          vertical-align: top;
+          padding-top: 2mm;
+        }
+      }
+      body {
+        background: #fff;
+        padding: 0;
+      }
+      .toolbar, .doc-footer {
+        display: none !important;
+      }
+      .page {
+        box-shadow: none;
+        margin: 0;
+        width: 100%;
+        min-height: auto;
+        height: auto;
+        padding: 0;
+        display: block;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .two-col, .ack-box {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .report-section .lbl {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      .report-section textarea {
+        display: none !important;
+      }
+      .print-mirror {
+        display: block !important;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-size: 9.5pt;
+        line-height: 1.35;
+        min-height: 75px;
+      }
+      input[type="text"]:focus, textarea:focus {
+        background: transparent;
+      }
+      ::placeholder {
+        color: transparent;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-left">Technical Service Report (CM-F21) — Editable Form</div>
+    <div class="toolbar-actions">
+      <a href="/" class="secondary">← Back to Dashboard</a>
+      <button class="secondary" onclick="clearForm()">Clear</button>
+      <button onclick="window.print()">Save as PDF / Print</button>
+    </div>
+  </div>
+
+  <div class="page">
+    <div>
+      <!-- Top Company Header -->
+      <div class="top-header">
+        <img src="/assets/chyromed.jpg" alt="Chyromed Works Sdn Bhd" class="company-logo" />
+        <div class="company-header">
+          <div class="company-name">Chyromed Works Sdn Bhd</div>
+          <div id="wlCompanyAddress">39 3, Jalan Medan Setia 1, Bukit Damansara, 50490 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur</div>
+          <div>Tel: +60125075785 &bull; Email: support@chyromed.com</div>
+        </div>
+      </div>
+
+      <!-- Row 1: A & Report Header -->
+      <div class="two-col">
+        <div class="box">
+          <div class="box-header">
+            <div class="box-letter">A</div>
+            <div class="box-title">Customer Detail</div>
+          </div>
+          <div class="box-body">
+            <div class="field-line">
+              <span class="lbl">Customer Name:</span>
+              <input id="fCustomerName" type="text" />
+            </div>
+            <div class="field-line" style="align-items:flex-start; margin-bottom:10px;">
+              <span class="lbl" style="padding-top:1px;">Customer Address:</span>
+              <textarea id="fCustomerAddress" rows="2"></textarea>
+            </div>
+            <div class="field-line">
+              <span class="lbl">Attn:</span>
+              <input id="fAttn" type="text" />
+            </div>
+            <div class="field-line">
+              <span class="lbl">Email:</span>
+              <input id="fEmail" type="text" />
+            </div>
+            <div class="field-line" style="margin-bottom:0;">
+              <span class="lbl">Contact Number:</span>
+              <input id="fContactNumber" type="text" />
+            </div>
+          </div>
+        </div>
+
+        <div class="box">
+          <div class="box-header">
+            <div class="box-title center">Technical Service Report (CM-F21)</div>
+          </div>
+          <div class="box-body" style="padding-top:6px;">
+            <div class="underline-row">
+              <span class="u-lbl">Report No.:</span>
+              <input id="fReportNo" type="text" />
+            </div>
+            <div class="underline-row">
+              <span class="u-lbl">Reported Date:</span>
+              <input id="fReportedDate" type="text" />
+            </div>
+            <div class="underline-row" style="margin-bottom:6px;">
+              <span class="u-lbl">Completion Date:</span>
+              <input id="fCompletionDate" type="text" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: B & C -->
+      <div class="two-col">
+        <div class="box">
+          <div class="box-header">
+            <div class="box-letter">B</div>
+            <div class="box-title">Equipment Inventory</div>
+          </div>
+          <div class="equip-body" id="equipBody">
+            <div class="equip-item">
+              <div class="equip-row">
+                <span class="equip-num">1</span>
+                <textarea id="fEquipment" rows="2"></textarea>
+              </div>
+              <div class="equip-row" style="margin-bottom:4px; padding-left:14px;">
+                <span style="padding-top:1px;">S/N:</span>
+                <input id="fSerialNumber" type="text" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="box">
+          <div class="box-header">
+            <div class="box-letter">C</div>
+            <div class="box-title">Service Detail</div>
+          </div>
+          <div class="service-body">
+            <div class="check-grid">
+              <div class="check-item">
+                <span>Installation</span>
+                <span class="cb-box" data-cb="installation" onclick="toggleCb(this)"></span>
+              </div>
+              <div class="check-item">
+                <span>Repair</span>
+                <span class="cb-box" data-cb="repair" onclick="toggleCb(this)"></span>
+              </div>
+              <div class="check-item">
+                <span>Maintenance</span>
+                <span class="cb-box" data-cb="maintenance" onclick="toggleCb(this)"></span>
+              </div>
+              <div class="check-item">
+                <span>PPM</span>
+                <span class="cb-box" data-cb="ppm" onclick="toggleCb(this)"></span>
+              </div>
+            </div>
+            <div class="others-row">
+              <span>Others:</span>
+              <input id="fOthers" type="text" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section D: Report -->
+      <div class="report-box">
+        <div class="box-header">
+          <div class="box-letter">D</div>
+          <div class="box-title">Report</div>
+        </div>
+        <div class="report-section">
+          <span class="lbl">Problems Details :</span>
+          <textarea id="fProblems" rows="5"></textarea>
+          <div class="print-mirror" id="mProblems"></div>
+        </div>
+        <div class="report-section">
+          <span class="lbl">Job Descriptions:</span>
+          <textarea id="fJobs" rows="6"></textarea>
+          <div class="print-mirror" id="mJobs"></div>
+        </div>
+        <div class="report-section">
+          <span class="lbl">Replacement Parts :</span>
+          <textarea id="fParts" rows="5"></textarea>
+          <div class="print-mirror" id="mParts"></div>
+        </div>
+      </div>
+
+      <!-- Section E: Acknowledgement -->
+      <div class="ack-box">
+        <div class="box-header">
+          <div class="box-letter">E</div>
+          <div class="box-title">Acknowledgement</div>
+        </div>
+        <div class="ack-grid">
+          <div class="ack-sig left" id="techSigBox" style="position:relative; justify-content:center; align-items:center;"><input id="fTechSig" type="text" /></div>
+          <div class="ack-sig"><input id="fCustSig" type="text" /></div>
+          <div class="ack-label left">Chyromed Works Sdn Bhd</div>
+          <div class="ack-label">Customer Signature / Company Stamp</div>
+        </div>
+      </div>
+
+      <!-- Attachments Section -->
+      <div class="attachments-section" id="attachmentsSection">
+        <div class="attachments-title">Attachments:</div>
+        <div id="attachmentsList"></div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="doc-footer">
+      <div>Doc. No.: CM-CSR Rev. 0 Effective date: 18-08-2018</div>
+      <div>Page 1/1</div>
+    </div>
+  </div>
+
+  <script>
+    const CHECK_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" style="display:block;"><path d="M5 13l4 4L19 7" stroke="#000" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    function toggleCb(el) {
+      el.innerHTML = el.innerHTML.trim() ? '' : CHECK_SVG;
+    }
+
+    function clearForm() {
+      document.querySelectorAll('input[type="text"], textarea').forEach(el => { el.value = ''; });
+      document.querySelectorAll('.cb-box').forEach(el => { el.innerHTML = ''; });
+    }
+
+    function setCb(name, checked) {
+      const el = document.querySelector(`.cb-box[data-cb="${name}"]`);
+      if (el) el.innerHTML = checked ? CHECK_SVG : '';
+    }
+
+    function renderEquipRows(items) {
+      const body = document.getElementById('equipBody');
+      if (!items || !items.length) return;
+      body.innerHTML = items.map((d, i) => {
+        const name = d.equipment_name || '';
+        const sn = d.serial_number ? ` (S/N: ${d.serial_number})` : '';
+        const line = `${name}${sn}`.trim();
+        return `
+          <div class="equip-row" style="margin-bottom:4px; align-items:flex-start;">
+            <span class="equip-num" style="padding-top:1px;">${i + 1}.</span>
+            <textarea rows="1" class="equip-line-input" style="width:100%;">${line.replace(/</g, '&lt;')}</textarea>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAttachments(tsrId, attachments, isLocalRender) {
+      const sec = document.getElementById('attachmentsSection');
+      const list = document.getElementById('attachmentsList');
+      if (!attachments || !attachments.length) {
+        sec.classList.remove('has-items');
+        list.innerHTML = '';
+        return;
+      }
+      const prefix = isLocalRender ? '' : '/files';
+      sec.classList.add('has-items');
+      list.innerHTML = attachments.map(a => `
+        <div class="attachment-img-wrap">
+          <img src="${prefix}/tsr/${tsrId}/attachments/${encodeURIComponent(a.file_name)}" alt="${(a.file_name || '').replace(/"/g, '&quot;')}" />
+        </div>
+      `).join('');
+    }
+
+    async function prefillForm() {
+      const params = new URLSearchParams(window.location.search);
+      const tsrId = params.get('tsr_id');
+      const deviceId = params.get('device_id');
+      const autoPrint = params.get('print') === '1';
+      const isLocalRender = params.get('local') === '1';
+      const apiBase = isLocalRender ? '/api' : '/api';
+
+      if (window.__TSR_DATA__ || tsrId) {
+        try {
+          let t = window.__TSR_DATA__;
+          if (!t) {
+            const res = await fetch(`${apiBase}/technical_service_reports?id=eq.${encodeURIComponent(tsrId)}&select=*,tsr_devices(*),tsr_attachments(*),locations_customers(name,address),users(id,name,signature_path,can_use_stamp,stamp_path)`);
+            if (res.ok) [t] = await res.json();
+          }
+          if (t) {
+            document.title = `${t.report_no} - Technical Service Report`;
+            document.getElementById('fReportNo').value = t.report_no || '';
+            document.getElementById('fReportedDate').value = t.reported_date || '';
+            document.getElementById('fCompletionDate').value = t.completion_date || '';
+            document.getElementById('fCustomerName').value = t.customer_name || t.locations_customers?.name || '';
+            document.getElementById('fCustomerAddress').value = t.customer_address || t.locations_customers?.address || '';
+            document.getElementById('fAttn').value = t.attn || '';
+            document.getElementById('fEmail').value = t.email || '';
+            document.getElementById('fContactNumber').value = t.contact_number || '';
+            const devs = (t.tsr_devices || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+            if (devs.length) {
+              renderEquipRows(devs);
+            } else if (t.equipment_name || t.serial_number) {
+              renderEquipRows([{ equipment_name: t.equipment_name, serial_number: t.serial_number }]);
+            }
+            setCb('installation', t.service_installation);
+            setCb('repair', t.service_repair);
+            setCb('maintenance', t.service_maintenance);
+            setCb('ppm', t.service_ppm);
+            document.getElementById('fOthers').value = t.service_others || '';
+            document.getElementById('fProblems').value = t.problem_details || '';
+            document.getElementById('fJobs').value = t.job_descriptions || '';
+            document.getElementById('fParts').value = t.replacement_parts || '';
+            const effectiveStamp = t.users?.user_type === 'contractor'
+              ? (t.approval_status === 'approved' ? t.approved_stamp_path : null)
+              : (t.users?.can_use_stamp ? t.users?.stamp_path : null);
+            if (t.users?.signature_path || effectiveStamp) {
+              const sigHtml = t.users?.signature_path
+                ? `<img src="/assets/${t.users.signature_path}?t=${Date.now()}" alt="Signature" style="position:relative; z-index:1; max-height:58px; max-width:100%; object-fit:contain; display:block;" />`
+                : '';
+              const stampHtml = effectiveStamp
+                ? `<img src="/assets/${effectiveStamp}?t=${Date.now()}" alt="Stamp" style="position:absolute; z-index:2; max-height:66px; max-width:90%; object-fit:contain; opacity:0.9; pointer-events:none;" />`
+                : '';
+              document.getElementById('techSigBox').innerHTML = sigHtml + stampHtml;
+            }
+            renderAttachments(t.id, t.tsr_attachments || [], isLocalRender);
+          }
+        } catch (_) {}
+      } else if (deviceId) {
+        try {
+          const select = [
+            'id,serial_number',
+            'product_models(model_name,brands(name))',
+            'locations_customers(name,address,customer_contacts(contact_name,phone,email))'
+          ].join(',');
+          const res = await fetch(`/api/traceability_logs?id=eq.${encodeURIComponent(deviceId)}&select=${encodeURIComponent(select)}`);
+          if (res.ok) {
+            const [r] = await res.json();
+            if (r) {
+              const brand = r.product_models?.brands?.name || '';
+              const model = r.product_models?.model_name || '';
+              document.getElementById('fEquipment').value = [brand, model].filter(Boolean).join(' - ');
+              document.getElementById('fSerialNumber').value = r.serial_number || '';
+              if (r.locations_customers) {
+                document.getElementById('fCustomerName').value = r.locations_customers.name || '';
+                document.getElementById('fCustomerAddress').value = r.locations_customers.address || '';
+                const c = (r.locations_customers.customer_contacts || [])[0];
+                if (c) {
+                  document.getElementById('fAttn').value = c.contact_name || '';
+                  document.getElementById('fEmail').value = c.email || '';
+                  document.getElementById('fContactNumber').value = c.phone || '';
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      syncMirrorsAndResize();
+
+      if (autoPrint) {
+        setTimeout(() => window.print(), 250);
+      }
+    }
+
+    function syncMirrorsAndResize() {
+      document.querySelectorAll('textarea').forEach(el => {
+        el.style.height = 'auto';
+        el.style.height = el.scrollHeight + 'px';
+      });
+      document.getElementById('mProblems').textContent = document.getElementById('fProblems').value;
+      document.getElementById('mJobs').textContent = document.getElementById('fJobs').value;
+      document.getElementById('mParts').textContent = document.getElementById('fParts').value;
+    }
+
+    async function applyTsrWhiteLabel() {
+      let cfg = window.__WHITE_LABEL__ || null;
+      if (!cfg) {
+        try {
+          const r = await fetch('/files/white-label');
+          if (r.ok) cfg = await r.json();
+        } catch (_) {}
+      }
+      if (!cfg) return;
+      if (cfg.primary_color) {
+        document.documentElement.style.setProperty('--bar-accent', cfg.primary_color);
+      }
+      if (cfg.logo_filename) {
+        const isLocal = new URLSearchParams(window.location.search).get('local') === '1';
+        const logoSrc = (isLocal ? '' : '') + '/assets/' + encodeURIComponent(cfg.logo_filename);
+        const img = document.querySelector('.company-logo');
+        if (img) {
+          img.src = logoSrc;
+          img.alt = cfg.company_name || cfg.brand_name || 'Company Logo';
+        }
+      }
+      if (cfg.company_name) {
+        const nameEl = document.querySelector('.company-name');
+        if (nameEl) nameEl.textContent = cfg.company_name;
+        const ackEl = document.querySelector('.ack-label.left');
+        if (ackEl) ackEl.textContent = cfg.company_name;
+      }
+      if (cfg.company_address) {
+        const addrEl = document.getElementById('wlCompanyAddress');
+        if (addrEl) addrEl.textContent = cfg.company_address;
+      }
+    }
+
+    document.querySelectorAll('textarea').forEach(el => {
+      el.addEventListener('input', syncMirrorsAndResize);
+    });
+    window.addEventListener('beforeprint', syncMirrorsAndResize);
+
+    applyTsrWhiteLabel().finally(() => prefillForm());
+  </script>
+</body>
+</html>

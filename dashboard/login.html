@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — Chyromed Works Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function() {
+      const saved = localStorage.getItem('chyromed_theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+    })();
+  </script>
+  <style>
+    :root, [data-theme="light"] {
+      --bg: #eef4f6;
+      --bg-glow-1: rgba(0, 155, 134, 0.14);
+      --bg-glow-2: rgba(14, 165, 233, 0.10);
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #dce5ec;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #009b86;
+      --accent-hover: #008270;
+      --accent-ring: rgba(0, 155, 134, 0.25);
+      --red: #dc2626;
+      --red-bg: #fef2f2;
+      --red-text: #b91c1c;
+      --shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.12), 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+    [data-theme="dark"] {
+      --bg: #1e1f22;
+      --bg-glow-1: rgba(53, 116, 240, 0.14);
+      --bg-glow-2: rgba(87, 150, 92, 0.08);
+      --surface: #2b2d30;
+      --surface-2: #393b40;
+      --border: #43454a;
+      --text: #dfe1e5;
+      --muted: #868a91;
+      --accent: #3574f0;
+      --accent-hover: #4682fa;
+      --accent-ring: rgba(53, 116, 240, 0.32);
+      --red: #f75464;
+      --red-bg: rgba(247, 84, 100, 0.16);
+      --red-text: #ff8a95;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 15% 15%, var(--bg-glow-1) 0%, transparent 45%),
+        radial-gradient(circle at 85% 85%, var(--bg-glow-2) 0%, transparent 45%);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    .theme-btn {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      font-family: inherit;
+    }
+    .theme-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 32px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+      animation: fadeUp 0.28s ease-out;
+    }
+    .login-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--accent), #0ea5e9);
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .logo-wrap {
+      background: #ffffff;
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      display: flex;
+      width: fit-content;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 20px auto;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .logo-wrap img {
+      height: 36px;
+      width: auto;
+      display: block;
+    }
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-bottom: 24px;
+      line-height: 1.45;
+    }
+    .field {
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.94rem;
+      font-family: inherit;
+      transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+    }
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: var(--surface);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+    button.primary {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      margin-top: 8px;
+      box-shadow: 0 6px 16px rgba(0, 155, 134, 0.28);
+      transition: background-color 0.15s, transform 0.1s;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.primary:active { transform: translateY(1px); }
+    button.primary:disabled { opacity: 0.65; cursor: wait; }
+    .err {
+      background: var(--red-bg);
+      border: 1px solid var(--red);
+      color: var(--red-text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .foot {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    @media (max-width: 480px) {
+      .login-card { padding: 24px 20px; border-radius: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Toggle Light/Dark theme"></button>
+
+  <div class="login-card">
+    <div class="logo-wrap">
+      <img src="/assets/chyromed.jpg" alt="Chyromed Works" />
+    </div>
+    <h1>Chyromed Works Portal</h1>
+
+    <div id="errBox" class="err"></div>
+
+    <form id="loginForm" onsubmit="doLogin(event)">
+      <div class="field">
+        <label for="email">Email Address</label>
+        <input id="email" type="email" required autocomplete="email" autofocus placeholder="name@chyromed.com" />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" required autocomplete="current-password" placeholder="Enter your password" />
+      </div>
+      <button type="submit" class="primary" id="loginBtn">Sign In</button>
+    </form>
+
+    <div class="foot">Chyromed Works Sdn Bhd (1291717-V)<br />Service Portal</div>
+  </div>
+
+  <script>
+    function renderThemeBtn() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      const btn = document.getElementById('themeBtn');
+      btn.innerHTML = cur === 'dark'
+        ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg> Light'
+        : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Dark';
+    }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('chyromed_theme', next);
+      renderThemeBtn();
+
+    function hexToRgbTuple(hex) {
+      const h = (hex || '#009b86').replace('#', '');
+      if (h.length !== 6) return '0, 155, 134';
+      const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+      return `${r}, ${g}, ${b}`;
+    }
+
+    function darkenHex(hex, factor = 0.82) {
+      const h = (hex || '#009b86').replace('#', '');
+      if (h.length !== 6) return '#008270';
+      const r = Math.max(0, Math.min(255, Math.round(parseInt(h.slice(0, 2), 16) * factor)));
+      const g = Math.max(0, Math.min(255, Math.round(parseInt(h.slice(2, 4), 16) * factor)));
+      const b = Math.max(0, Math.min(255, Math.round(parseInt(h.slice(4, 6), 16) * factor)));
+      return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+    }
+
+    function applyLoginWhiteLabel(cfg) {
+      if (!cfg) return;
+      const color = /^#[0-9a-fA-F]{6}$/.test(cfg.primary_color || '') ? cfg.primary_color : '#009b86';
+      const hover = darkenHex(color, 0.84);
+      const rgb = hexToRgbTuple(color);
+      let st = document.getElementById('wlDynamicStyle');
+      if (!st) {
+        st = document.createElement('style');
+        st.id = 'wlDynamicStyle';
+        document.head.appendChild(st);
+      }
+      st.textContent = `html[data-theme="light"] { --accent: ${color}; --accent-hover: ${hover}; --accent-ring: rgba(${rgb}, 0.25); }`;
+
+      const brand = cfg.brand_name || 'Chyromed Works';
+      const company = cfg.company_name || 'Chyromed Works Sdn Bhd (1291717-V)';
+      document.title = `Sign In — ${brand} Portal`;
+      const h1 = document.querySelector('h1');
+      if (h1) h1.textContent = `${brand} Portal`;
+      const foot = document.querySelector('.foot');
+      if (foot) foot.innerHTML = `${company.replace(/</g, '&lt;')}<br />Service Portal`;
+      const logoImg = document.querySelector('.logo-wrap img');
+      if (logoImg && cfg.logo_url) {
+        logoImg.src = cfg.logo_url;
+        logoImg.alt = brand;
+      }
+    }
+
+    (function initLoginWhiteLabel() {
+      try {
+        const cached = JSON.parse(localStorage.getItem('chyromed_white_label') || 'null');
+        if (cached) applyLoginWhiteLabel(cached);
+      } catch (_) {}
+      fetch('/files/white-label').then(r => r.ok ? r.json() : null).then(cfg => {
+        if (cfg) {
+          localStorage.setItem('chyromed_white_label', JSON.stringify(cfg));
+          applyLoginWhiteLabel(cfg);
+        }
+      }).catch(() => {});
+    })();
+    }
+    renderThemeBtn();
+
+    function hexToRgbTuple(hex) {
+      const h = (hex || '#009b86').replace('#', '');
+      if (h.length !== 6) return '0, 155, 134';
+      const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+      return `${r}, ${g}, ${b}`;
+    }
+
+    function darkenHex(hex, factor = 0.82) {
+      const h = (hex || '#009b86').replace('#', '');
+      if (h.length !== 6) return '#008270';
+      const r = Math.max(0, Math.min(255, Math.round(parseInt(h.slice(0, 2), 16) * factor)));
+      const g = Math.max(0, Math.min(255, Math.round(parseInt(h.slice(2, 4), 16) * factor)));
+      const b = Math.max(0, Math.min(255, Math.round(parseInt(h.slice(4, 6), 16) * factor)));
+      return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+    }
+
+    function applyLoginWhiteLabel(cfg) {
+      if (!cfg) return;
+      const color = /^#[0-9a-fA-F]{6}$/.test(cfg.primary_color || '') ? cfg.primary_color : '#009b86';
+      const hover = darkenHex(color, 0.84);
+      const rgb = hexToRgbTuple(color);
+      let st = document.getElementById('wlDynamicStyle');
+      if (!st) {
+        st = document.createElement('style');
+        st.id = 'wlDynamicStyle';
+        document.head.appendChild(st);
+      }
+      st.textContent = `html[data-theme="light"] { --accent: ${color}; --accent-hover: ${hover}; --accent-ring: rgba(${rgb}, 0.25); }`;
+
+      const brand = cfg.brand_name || 'Chyromed Works';
+      const company = cfg.company_name || 'Chyromed Works Sdn Bhd (1291717-V)';
+      document.title = `Sign In — ${brand} Portal`;
+      const h1 = document.querySelector('h1');
+      if (h1) h1.textContent = `${brand} Portal`;
+      const foot = document.querySelector('.foot');
+      if (foot) foot.innerHTML = `${company.replace(/</g, '&lt;')}<br />Service Portal`;
+      const logoImg = document.querySelector('.logo-wrap img');
+      if (logoImg && cfg.logo_url) {
+        logoImg.src = cfg.logo_url;
+        logoImg.alt = brand;
+      }
+    }
+
+    (function initLoginWhiteLabel() {
+      try {
+        const cached = JSON.parse(localStorage.getItem('chyromed_white_label') || 'null');
+        if (cached) applyLoginWhiteLabel(cached);
+      } catch (_) {}
+      fetch('/files/white-label').then(r => r.ok ? r.json() : null).then(cfg => {
+        if (cfg) {
+          localStorage.setItem('chyromed_white_label', JSON.stringify(cfg));
+          applyLoginWhiteLabel(cfg);
+        }
+      }).catch(() => {});
+    })();
+
+    async function doLogin(e) {
+      e.preventDefault();
+      const errBox = document.getElementById('errBox');
+      const btn = document.getElementById('loginBtn');
+      errBox.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      try {
+        const res = await fetch('/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('email').value.trim(),
+            password: document.getElementById('password').value,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.detail || 'Invalid email or password');
+        }
+        const params = new URLSearchParams(window.location.search);
+        const next = params.get('next');
+        window.location.href = (next && next.startsWith('/') && next !== '/') ? next : '/#tsr';
+      } catch (err) {
+        errBox.textContent = err.message || 'Sign in failed';
+        errBox.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    }
+  </script>
+</body>
+</html>

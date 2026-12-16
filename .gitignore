@@ -1,0 +1,26 @@
+# Environment & secrets
+database/.env
+dashboard/.htpasswd
+
+# Runtime / customer data
+csvData/
+tsrReports/
+*.pdf
+
+# Uploaded runtime assets (keep default chyromed.jpg and stamps/)
+assets/devices/
+assets/spareParts/
+assets/models/
+assets/brands/
+assets/signatures/
+assets/white_label_*
+
+# Python & OS artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+*.log
