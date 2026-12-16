@@ -13,6 +13,8 @@ assets/spareParts/
 assets/models/
 assets/brands/
 assets/signatures/
+assets/brandDocs/
+assets/modelDocs/
 assets/white_label_*
 
 # Python & OS artifacts

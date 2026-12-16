@@ -37,14 +37,19 @@ With built-in **White-Label** support, any organization can customize the portal
 - **Clients Directory**: Manage `B2B` and `B2C` clients with filtering, contact persons, and card/table views.
 - **Maintenance Schedule**: Prompts for the next service date (`6 Months`, `1 Year`, or custom) on every new TSR and lists upcoming services ordered nearest to today.
 
-### 5. Role-Based Access Control (RBAC)
+### 5. Brands, Models & PDF Document Library
+- **Brands & Docs Tab**: Dedicated page displaying brands, nested models, item codes, and model reference images.
+- **Brand & Model PDFs**: Upload separate PDF manuals, datasheets, and specifications per brand and per model with inline viewing and download.
+- **Granular Permissions**: `super_admin`, `admin`, and `user` can upload PDFs; only `super_admin` and `admin` can delete them.
+
+### 6. Role-Based Access Control (RBAC)
 - **`super_admin`**: Full system control, user & stamp management, unified CSV import/export, Activity Logs, and White-Label configuration.
-- **`admin`**: Manage users (excluding `super_admin`), brands/models, stock locations, returns, TSR approvals, and Activity Logs.
-- **`user`**: Day-to-day operations across devices, inventory, spare parts, clients, and TSRs.
-- **`client`**: Read-only portal scoped strictly to their own devices and TSRs.
+- **`admin`**: Manage users (excluding `super_admin`; `super_admin` accounts display as `Admin`), brands/models, stock locations, returns, TSR approvals, and Activity Logs.
+- **`user`**: Day-to-day operations across devices, inventory, spare parts, clients, TSRs, and Brand/Model PDF uploads.
+- **`client`**: Read-only portal scoped to one or multiple linked client accounts across devices, maintenance schedules, and TSRs.
 - **`contractor`**: Scoped to assigned clients and devices; can submit `Pending` TSRs and store a reusable signature.
 
-### 6. Exports, Audit Logs & White-Labeling
+### 7. Exports, Audit Logs & White-Labeling
 - **Filter-Aware PDF Exports**: Export landscape PDF reports for Devices, Inventory, Spare Parts, and TSRs with timestamped filenames and `Page X/Y` footers.
 - **CSV Export & Unified Import**: Export individual modules or a unified Devices + Clients CSV for bulk cleanup and re-import (`super_admin`).
 - **Activity Logs**: Full audit trail logging user, role, timestamp, IP address, category, action, and target across all modules, with search/date/category filters and CSV export.

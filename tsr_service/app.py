@@ -30,6 +30,8 @@ DASHBOARD_DIR = Path("/app/dashboard")
 ASSETS_DIR = Path("/app/assets")
 SIGNATURES_DIR = ASSETS_DIR / "signatures"
 BRANDS_DIR = ASSETS_DIR / "brands"
+BRAND_DOCS_DIR = ASSETS_DIR / "brandDocs"
+MODEL_DOCS_DIR = ASSETS_DIR / "modelDocs"
 DEVICES_IMAGES_DIR = ASSETS_DIR / "devices"
 SPARE_IMAGES_DIR = ASSETS_DIR / "spareParts"
 MODEL_IMAGES_DIR = ASSETS_DIR / "models"
@@ -505,7 +507,7 @@ def get_caller(request: Request) -> dict:
         raise HTTPException(status_code=401, detail="Not authenticated")
     r = requests.get(
         f"{POSTGREST_URL}/users?name=eq.{requests.utils.quote(username)}"
-        f"&select=id,name,email,phone_number,user_type,enabled,signature_path,can_use_stamp,stamp_path,client_location_id,contractor_clients(location_customer_id),contractor_devices(device_id)",
+        f"&select=id,name,email,phone_number,user_type,enabled,signature_path,can_use_stamp,stamp_path,client_location_id,contractor_clients(location_customer_id),contractor_devices(device_id),client_user_clients(location_customer_id)",
         timeout=10,
     )
     r.raise_for_status()
@@ -513,7 +515,14 @@ def get_caller(request: Request) -> dict:
     if not rows:
         return {"name": username, "user_type": "super_admin", "enabled": True, "client_location_id": None, "allowed_client_ids": [], "allowed_device_ids": []}
     u = rows[0]
-    u["allowed_client_ids"] = [x["location_customer_id"] for x in (u.pop("contractor_clients", None) or [])]
+    contractor_cids = [x["location_customer_id"] for x in (u.pop("contractor_clients", None) or [])]
+    client_cids = [x["location_customer_id"] for x in (u.pop("client_user_clients", None) or [])]
+    if u.get("user_type") == "client":
+        if u.get("client_location_id") and u["client_location_id"] not in client_cids:
+            client_cids.insert(0, u["client_location_id"])
+        u["allowed_client_ids"] = client_cids
+    else:
+        u["allowed_client_ids"] = contractor_cids
     u["allowed_device_ids"] = [x["device_id"] for x in (u.pop("contractor_devices", None) or [])]
     return u
 
@@ -717,9 +726,19 @@ def _parse_id_list(raw: str) -> List[int]:
     return [int(x.strip()) for x in txt.split(",") if x.strip().isdigit()]
 
 
-def _sync_contractor_access(user_id: int, user_type: str, client_ids_raw: str, device_ids_raw: str) -> None:
+def _sync_contractor_access(user_id: int, user_type: str, client_ids_raw: str, device_ids_raw: str, fallback_cid: Optional[int] = None) -> None:
     requests.delete(f"{POSTGREST_URL}/contractor_clients?user_id=eq.{user_id}", timeout=10).raise_for_status()
     requests.delete(f"{POSTGREST_URL}/contractor_devices?user_id=eq.{user_id}", timeout=10).raise_for_status()
+    requests.delete(f"{POSTGREST_URL}/client_user_clients?user_id=eq.{user_id}", timeout=10).raise_for_status()
+    if user_type == "client":
+        cids = sorted(set(_parse_id_list(client_ids_raw) + ([fallback_cid] if fallback_cid else [])))
+        if cids:
+            requests.post(
+                f"{POSTGREST_URL}/client_user_clients",
+                json=[{"user_id": user_id, "location_customer_id": cid} for cid in cids],
+                timeout=10,
+            ).raise_for_status()
+        return
     if user_type != "contractor":
         return
     cids = sorted(set(_parse_id_list(client_ids_raw)))
@@ -743,7 +762,7 @@ def list_users(request: Request):
     caller = get_caller(request)
     if caller.get("user_type") not in ("super_admin", "admin"):
         raise HTTPException(status_code=403, detail="Forbidden")
-    cols = "id,name,email,phone_number,user_type,enabled,signature_path,can_use_stamp,stamp_path,client_location_id,locations_customers!users_client_location_id_fkey(id,name),contractor_clients(location_customer_id),contractor_devices(device_id),created_at"
+    cols = "id,name,email,phone_number,user_type,enabled,signature_path,can_use_stamp,stamp_path,client_location_id,locations_customers!users_client_location_id_fkey(id,name),contractor_clients(location_customer_id),contractor_devices(device_id),client_user_clients(location_customer_id),created_at"
     if caller.get("user_type") == "super_admin":
         cols += ",password_plain"
     r = requests.get(
@@ -753,7 +772,14 @@ def list_users(request: Request):
     r.raise_for_status()
     rows = r.json()
     for u in rows:
-        u["allowed_client_ids"] = [x["location_customer_id"] for x in (u.pop("contractor_clients", None) or [])]
+        contractor_cids = [x["location_customer_id"] for x in (u.pop("contractor_clients", None) or [])]
+        client_cids = [x["location_customer_id"] for x in (u.pop("client_user_clients", None) or [])]
+        if u.get("user_type") == "client":
+            if u.get("client_location_id") and u["client_location_id"] not in client_cids:
+                client_cids.insert(0, u["client_location_id"])
+            u["allowed_client_ids"] = client_cids
+        else:
+            u["allowed_client_ids"] = contractor_cids
         u["allowed_device_ids"] = [x["device_id"] for x in (u.pop("contractor_devices", None) or [])]
     return rows
 
@@ -790,9 +816,10 @@ async def create_user(
         raise HTTPException(status_code=400, detail="Password is required.")
     if user_type not in VALID_USER_TYPES:
         raise HTTPException(status_code=400, detail="Invalid user type.")
-    cid = int(client_location_id) if client_location_id.strip().isdigit() else None
+    cid_list = sorted(set(_parse_id_list(allowed_client_ids))) if user_type == "client" else []
+    cid = cid_list[0] if cid_list else (int(client_location_id) if client_location_id.strip().isdigit() else None)
     if user_type == "client" and not cid:
-        raise HTTPException(status_code=400, detail="A client user must be tied to a Client.")
+        raise HTTPException(status_code=400, detail="A client user must be linked to at least one Client.")
     no_stamp_role = user_type in ("client", "contractor")
     chosen_stamp = None if no_stamp_role else (stamp_path if stamp_path in VALID_STAMPS else DEFAULT_STAMP)
     effective_can_use_stamp = False if no_stamp_role else can_use_stamp
@@ -823,13 +850,13 @@ async def create_user(
     if not r.ok:
         raise HTTPException(status_code=r.status_code, detail=r.text)
     created = r.json()[0]
-    _sync_contractor_access(created["id"], user_type, allowed_client_ids, allowed_device_ids)
+    _sync_contractor_access(created["id"], user_type, allowed_client_ids, allowed_device_ids, cid if user_type == "client" else None)
     sync_htpasswd()
     log_from_request(request, "Users", "User Created", "user", created["id"], created["name"], f"Role: {user_type}, Email: {clean_email}", caller=caller)
     created.pop("password_hash", None)
     if caller_role != "super_admin":
         created.pop("password_plain", None)
-    created["allowed_client_ids"] = _parse_id_list(allowed_client_ids) if user_type == "contractor" else []
+    created["allowed_client_ids"] = sorted(set(cid_list + ([cid] if cid else []))) if user_type == "client" else (_parse_id_list(allowed_client_ids) if user_type == "contractor" else [])
     created["allowed_device_ids"] = _parse_id_list(allowed_device_ids) if user_type == "contractor" else []
     return created
 
@@ -877,9 +904,10 @@ async def update_user(
         raise HTTPException(status_code=400, detail="A valid email is required.")
     if user_type not in VALID_USER_TYPES:
         raise HTTPException(status_code=400, detail="Invalid user type.")
-    cid = int(client_location_id) if client_location_id.strip().isdigit() else None
+    cid_list = sorted(set(_parse_id_list(allowed_client_ids))) if user_type == "client" else []
+    cid = cid_list[0] if cid_list else (int(client_location_id) if client_location_id.strip().isdigit() else None)
     if user_type == "client" and not cid:
-        raise HTTPException(status_code=400, detail="A client user must be tied to a Client.")
+        raise HTTPException(status_code=400, detail="A client user must be linked to at least one Client.")
     no_stamp_role = user_type in ("client", "contractor")
     chosen_stamp = None if no_stamp_role else (stamp_path if stamp_path in VALID_STAMPS else DEFAULT_STAMP)
     effective_can_use_stamp = False if no_stamp_role else can_use_stamp
@@ -910,14 +938,14 @@ async def update_user(
     )
     if not r.ok:
         raise HTTPException(status_code=r.status_code, detail=r.text)
-    _sync_contractor_access(user_id, user_type, allowed_client_ids, allowed_device_ids)
+    _sync_contractor_access(user_id, user_type, allowed_client_ids, allowed_device_ids, cid if user_type == "client" else None)
     sync_htpasswd()
     updated = r.json()[0]
     log_from_request(request, "Users", "User Updated", "user", user_id, clean_name, f"Role: {user_type}, Enabled: {enabled}", caller=caller)
     updated.pop("password_hash", None)
     if caller_role != "super_admin":
         updated.pop("password_plain", None)
-    updated["allowed_client_ids"] = _parse_id_list(allowed_client_ids) if user_type == "contractor" else []
+    updated["allowed_client_ids"] = sorted(set(cid_list + ([cid] if cid else []))) if user_type == "client" else (_parse_id_list(allowed_client_ids) if user_type == "contractor" else [])
     updated["allowed_device_ids"] = _parse_id_list(allowed_device_ids) if user_type == "contractor" else []
     return updated
 
@@ -1206,6 +1234,135 @@ def delete_brand_logo(brand_id: int, request: Request):
     pr.raise_for_status()
     log_from_request(request, "Brands & Models", "Brand Logo Removed", "brand", brand_id, f"Brand #{brand_id}", None, caller=caller)
     return pr.json()[0]
+
+
+async def _upload_entity_pdfs(
+    table: str,
+    fk_col: str,
+    owner_table: str,
+    owner_name_col: str,
+    base_dir: Path,
+    rel_prefix: str,
+    entity_type: str,
+    action_label: str,
+    owner_id: int,
+    request: Request,
+    files: List[UploadFile],
+):
+    caller = get_caller(request)
+    if caller.get("user_type") not in ("super_admin", "admin", "user"):
+        raise HTTPException(status_code=403, detail="Only staff users can upload PDFs.")
+
+    ow = requests.get(f"{POSTGREST_URL}/{owner_table}?id=eq.{owner_id}&select=id,{owner_name_col}", timeout=10)
+    ow.raise_for_status()
+    rows = ow.json()
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"{entity_type.capitalize()} not found")
+    owner_name = rows[0].get(owner_name_col) or f"{entity_type} #{owner_id}"
+
+    target_dir = base_dir / str(owner_id)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    saved = []
+    for f in files:
+        orig_name = Path(f.filename or "document.pdf").name
+        if Path(orig_name).suffix.lower() != ".pdf":
+            raise HTTPException(status_code=400, detail=f"Only PDF files are allowed (got {orig_name}).")
+        raw = await f.read()
+        if not raw:
+            continue
+        safe_stem = "".join(c if c.isalnum() or c in ("-", "_", ".") else "_" for c in Path(orig_name).stem).strip("._") or "document"
+        dest_name = f"{safe_stem}.pdf"
+        dest = target_dir / dest_name
+        if dest.exists():
+            dest_name = f"{safe_stem}_{int(datetime.now().timestamp())}.pdf"
+            dest = target_dir / dest_name
+        dest.write_bytes(raw)
+        rel_path = f"{rel_prefix}/{owner_id}/{dest_name}"
+        ins = requests.post(
+            f"{POSTGREST_URL}/{table}",
+            headers={"Prefer": "return=representation"},
+            json={
+                fk_col: owner_id,
+                "file_name": orig_name,
+                "file_path": rel_path,
+                "uploaded_by": caller.get("name") or "unknown",
+            },
+            timeout=10,
+        )
+        ins.raise_for_status()
+        saved.extend(ins.json())
+
+    if saved:
+        names = ", ".join(s.get("file_name", "") for s in saved)
+        log_from_request(request, "Brands & Models", action_label, entity_type, owner_id, owner_name, names, caller=caller)
+    return {"saved": saved}
+
+
+def _get_entity_pdf(table: str, fk_col: str, owner_id: int, doc_id: int, download: bool = False):
+    r = requests.get(f"{POSTGREST_URL}/{table}?id=eq.{doc_id}&{fk_col}=eq.{owner_id}&limit=1", timeout=10)
+    r.raise_for_status()
+    rows = r.json()
+    if not rows:
+        raise HTTPException(status_code=404, detail="Document not found")
+    doc = rows[0]
+    p = ASSETS_DIR / doc["file_path"]
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="File missing on disk")
+    disp = "attachment" if download else "inline"
+    return FileResponse(p, media_type="application/pdf", headers={"Content-Disposition": f'{disp}; filename="{doc["file_name"]}"'})
+
+
+def _delete_entity_pdf(table: str, fk_col: str, entity_type: str, action_label: str, owner_id: int, doc_id: int, request: Request):
+    caller = get_caller(request)
+    if caller.get("user_type") not in ("super_admin", "admin"):
+        raise HTTPException(status_code=403, detail="Only Super Admin or Admin can delete PDFs.")
+
+    r = requests.get(f"{POSTGREST_URL}/{table}?id=eq.{doc_id}&{fk_col}=eq.{owner_id}&limit=1", timeout=10)
+    r.raise_for_status()
+    rows = r.json()
+    if not rows:
+        raise HTTPException(status_code=404, detail="Document not found")
+    doc = rows[0]
+    p = ASSETS_DIR / doc["file_path"]
+    if p.exists():
+        try:
+            p.unlink()
+        except OSError:
+            pass
+    dr = requests.delete(f"{POSTGREST_URL}/{table}?id=eq.{doc_id}", timeout=10)
+    dr.raise_for_status()
+    log_from_request(request, "Brands & Models", action_label, entity_type, owner_id, doc.get("file_name") or f"Doc #{doc_id}", doc.get("file_path"), caller=caller)
+    return {"ok": True}
+
+
+@app.post("/brands/{brand_id}/documents")
+async def upload_brand_documents(brand_id: int, request: Request, files: List[UploadFile] = File(...)):
+    return await _upload_entity_pdfs("brand_documents", "brand_id", "brands", "name", BRAND_DOCS_DIR, "brandDocs", "brand", "Brand PDF Uploaded", brand_id, request, files)
+
+
+@app.get("/brands/{brand_id}/documents/{doc_id}")
+def get_brand_document(brand_id: int, doc_id: int, download: bool = False):
+    return _get_entity_pdf("brand_documents", "brand_id", brand_id, doc_id, download)
+
+
+@app.delete("/brands/{brand_id}/documents/{doc_id}")
+def delete_brand_document(brand_id: int, doc_id: int, request: Request):
+    return _delete_entity_pdf("brand_documents", "brand_id", "brand", "Brand PDF Deleted", brand_id, doc_id, request)
+
+
+@app.post("/models/{model_id}/documents")
+async def upload_model_documents(model_id: int, request: Request, files: List[UploadFile] = File(...)):
+    return await _upload_entity_pdfs("model_documents", "model_id", "product_models", "model_name", MODEL_DOCS_DIR, "modelDocs", "model", "Model PDF Uploaded", model_id, request, files)
+
+
+@app.get("/models/{model_id}/documents/{doc_id}")
+def get_model_document(model_id: int, doc_id: int, download: bool = False):
+    return _get_entity_pdf("model_documents", "model_id", model_id, doc_id, download)
+
+
+@app.delete("/models/{model_id}/documents/{doc_id}")
+def delete_model_document(model_id: int, doc_id: int, request: Request):
+    return _delete_entity_pdf("model_documents", "model_id", "model", "Model PDF Deleted", model_id, doc_id, request)
 
 
 @app.post("/import-csv")
@@ -1596,11 +1753,14 @@ def export_devices_pdf(
     p_start = purchased_start.strip()
     p_end = purchased_end.strip()
     filtered = []
+    caller_client_ids = {str(x) for x in (caller.get("allowed_client_ids") or [])}
+    if not caller_client_ids and caller.get("client_location_id"):
+        caller_client_ids.add(str(caller.get("client_location_id")))
     for row in rows:
         st_name = (row.get("statuses") or {}).get("name")
         if exclude_stock and st_name == "Stock":
             continue
-        if caller.get("user_type") == "client" and str(row.get("location_customer_id")) != str(caller.get("client_location_id")):
+        if caller.get("user_type") == "client" and str(row.get("location_customer_id")) not in caller_client_ids:
             continue
         if scope_norm == "md" and not row.get("is_md"):
             continue
@@ -1894,8 +2054,11 @@ def export_tsr_list_pdf(request: Request, client: str = "all", q: str = ""):
     tsrs = r.json()
     q_low = q.strip().lower()
     filtered = []
+    caller_client_ids = {str(x) for x in (caller.get("allowed_client_ids") or [])}
+    if not caller_client_ids and caller.get("client_location_id"):
+        caller_client_ids.add(str(caller.get("client_location_id")))
     for t in tsrs:
-        if caller.get("user_type") == "client" and str(t.get("location_customer_id")) != str(caller.get("client_location_id")):
+        if caller.get("user_type") == "client" and str(t.get("location_customer_id")) not in caller_client_ids:
             continue
         cname = t.get("customer_name") or (t.get("locations_customers") or {}).get("name") or ""
         if client != "all" and cname != client:

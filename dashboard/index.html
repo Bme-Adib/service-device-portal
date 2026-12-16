@@ -627,6 +627,7 @@
         padding: 6px;
       }
       .tab-btn { flex: 1 1 auto; text-align: center; font-size: 0.82rem; padding: 8px 10px; }
+      #tabBtnBrands { margin-left: 0 !important; }
       #tabBtnCustomers { margin-left: 0 !important; }
       .stats { grid-template-columns: repeat(2, 1fr); gap: 8px; }
       .card-val { font-size: 1.35rem; }
@@ -676,7 +677,8 @@
       <button class="tab-btn" id="tabBtnSpare" onclick="switchTab('spare')">Spare Items</button>
       <button class="tab-btn" id="tabBtnTsr" onclick="switchTab('tsr')">Technical Service Reports</button>
       <button class="tab-btn" id="tabBtnMaintenance" onclick="switchTab('maintenance')">Maintenance Schedule</button>
-      <button class="tab-btn" id="tabBtnCustomers" onclick="switchTab('customers')" style="margin-left:auto;">Customers</button>
+      <button class="tab-btn" id="tabBtnBrands" onclick="switchTab('brands')" style="margin-left:auto;">Brands &amp; Docs</button>
+      <button class="tab-btn" id="tabBtnCustomers" onclick="switchTab('customers')">Customers</button>
     </div>
 
     <div id="tabDevices" class="tab-panel active">
@@ -838,6 +840,19 @@
         </table>
       </div>
       <div id="tsrCardsList" style="display:none; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:14px;"></div>
+    </div>
+
+    <!-- Brands & Docs Tab Panel -->
+    <div id="tabBrands" class="tab-panel">
+      <section class="filters" style="grid-template-columns: 2fr auto auto;">
+        <input id="brandPageSearch" type="search" placeholder="Search brands, models, item codes, or PDF filenames..." oninput="renderBrandDocsPage()" />
+        <button id="brandPageManageBtn" type="button" class="secondary" style="display:none;" onclick="openBrandsModal()">Manage Brands &amp; Models</button>
+        <button type="button" class="secondary" onclick="resetBrandPageFilters()">Reset Filters</button>
+      </section>
+      <div class="meta-bar">
+        <span id="brandPageCount">Loading brands &amp; documents...</span>
+      </div>
+      <div id="brandDocsList" style="display:flex; flex-direction:column; gap:14px;"></div>
     </div>
 
     <!-- Customers Tab Panel -->
@@ -1782,9 +1797,10 @@
               <option value="contractor">Contractor</option>
             </select>
           </div>
-          <div class="form-field" id="uClientWrap" style="display:none;">
-            <label>Linked Client *</label>
-            <select id="uClientLocation"></select>
+          <div class="form-field full" id="uClientWrap" style="display:none; background:var(--surface-2); border:1px solid var(--border); padding:12px; border-radius:10px;">
+            <label style="margin-bottom:6px;">Linked Clients * (<span id="uClientLinksCount">0</span> selected)</label>
+            <input id="uClientLinkSearch" type="search" placeholder="Search clients..." oninput="renderContractorClientChecklist()" style="margin-bottom:6px; padding:6px 9px;" />
+            <div id="uClientLinksList" style="max-height:170px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:6px; background:var(--surface);"></div>
           </div>
           <div class="form-field full" id="uContractorAccessWrap" style="display:none; background:var(--surface-2); border:1px solid var(--border); padding:12px; border-radius:10px;">
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
@@ -2389,12 +2405,14 @@
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:32px; color:var(--muted);">No activity logs found.</td></tr>';
         return;
       }
+      const isSuper = currentUser?.user_type === 'super_admin';
       tbody.innerHTML = list.map(x => {
         const dt = x.created_at ? new Date(x.created_at).toLocaleString() : '—';
+        const dispType = (!isSuper && x.user_type === 'super_admin') ? 'admin' : x.user_type;
         return `
           <tr>
             <td class="mono nowrap">${esc(dt)}</td>
-            <td class="nowrap"><strong>${esc(x.user_name)}</strong>${x.user_type ? ` <span class="badge badge-nonmd">${esc(x.user_type)}</span>` : ''}</td>
+            <td class="nowrap"><strong>${esc(x.user_name)}</strong>${dispType ? ` <span class="badge badge-nonmd">${esc(dispType)}</span>` : ''}</td>
             <td><span class="badge badge-md">${esc(x.category)}</span></td>
             <td><strong>${esc(x.action)}</strong></td>
             <td>${esc(x.entity_label || (x.entity_id ? '#' + x.entity_id : '—'))}</td>
@@ -2443,19 +2461,25 @@
       return ct.includes('json') ? res.json() : null;
     }
 
+    let refBrandDocs = [];
+    let refModelDocs = [];
     async function loadReferences() {
-      const [brands, models, statuses, locations, stockLocs] = await Promise.all([
+      const [brands, models, statuses, locations, stockLocs, brandDocs, modelDocs] = await Promise.all([
         apiFetch('/api/brands?select=id,name,logo_path&order=name.asc'),
         apiFetch('/api/product_models?select=*,model_images(id,file_name,file_path)&order=model_name.asc'),
         apiFetch('/api/statuses?order=id.asc'),
         apiFetch('/api/locations_customers?select=id,name,address,customer_type,customer_contacts(id,contact_type,contact_name,phone,email)&order=name.asc'),
         apiFetch('/api/stock_locations?order=name.asc'),
+        apiFetch('/api/brand_documents?select=*&order=created_at.desc').catch(() => []),
+        apiFetch('/api/model_documents?select=*&order=created_at.desc').catch(() => []),
       ]);
       refBrands = brands;
       refModels = models;
       refStatuses = statuses;
       refLocations = locations;
       refStockLocations = stockLocs;
+      refBrandDocs = brandDocs || [];
+      refModelDocs = modelDocs || [];
 
       const curFilterBrand = els.brand.value;
       els.brand.innerHTML = '<option value="all">All Brands</option>' +
@@ -2507,7 +2531,7 @@
 
       const visibleRows = allRows.filter(r =>
         r.statuses?.name !== 'Stock' &&
-        (!isClientUser() || String(r.location_customer_id) === String(currentUser.client_location_id))
+        (!isClientUser() || isAllowedClientForCurrentUser(r.location_customer_id))
       );
       const mdCount = visibleRows.filter(r => r.is_md).length;
       els.statTotal.textContent = visibleRows.length;
@@ -2571,7 +2595,7 @@
 
       filteredRows = allRows.filter(r => {
         if (r.statuses?.name === 'Stock') return false;
-        if (isClientUser() && String(r.location_customer_id) !== String(currentUser.client_location_id)) return false;
+        if (isClientUser() && !isAllowedClientForCurrentUser(r.location_customer_id)) return false;
         if (md !== 'all' && String(r.is_md) !== md) return false;
         const statusName = r.statuses?.name || null;
         if (st === 'null' && statusName !== null) return false;
@@ -2616,7 +2640,7 @@
 
       updateSortIndicators();
       els.statShowing.textContent = filteredRows.length;
-      const nonStockTotal = allRows.filter(r => r.statuses?.name !== 'Stock' && (!isClientUser() || String(r.location_customer_id) === String(currentUser.client_location_id))).length;
+      const nonStockTotal = allRows.filter(r => r.statuses?.name !== 'Stock' && (!isClientUser() || isAllowedClientForCurrentUser(r.location_customer_id))).length;
       els.resultCount.textContent = `Showing ${filteredRows.length} of ${nonStockTotal} devices`;
       renderTable();
     }
@@ -2784,6 +2808,13 @@
         errBox.textContent = err.message || 'Failed to save stock location.';
         errBox.style.display = 'block';
       }
+    }
+
+    function isAllowedClientForCurrentUser(locId) {
+      if (!currentUser) return false;
+      const list = currentUser.allowed_client_ids || [];
+      if (list.length) return list.some(id => String(id) === String(locId));
+      return String(locId) === String(currentUser.client_location_id);
     }
 
     function renderTable() {
@@ -3626,17 +3657,19 @@
     }
 
     function switchTab(tab) {
-      const target = (tab === 'inventory' || tab === 'spare' || tab === 'tsr' || tab === 'customers' || tab === 'maintenance') ? tab : 'devices';
+      const target = (tab === 'inventory' || tab === 'spare' || tab === 'tsr' || tab === 'brands' || tab === 'customers' || tab === 'maintenance') ? tab : 'devices';
       document.getElementById('tabBtnDevices').classList.toggle('active', target === 'devices');
       document.getElementById('tabBtnInventory').classList.toggle('active', target === 'inventory');
       document.getElementById('tabBtnSpare').classList.toggle('active', target === 'spare');
       document.getElementById('tabBtnTsr').classList.toggle('active', target === 'tsr');
+      document.getElementById('tabBtnBrands').classList.toggle('active', target === 'brands');
       document.getElementById('tabBtnCustomers').classList.toggle('active', target === 'customers');
       document.getElementById('tabBtnMaintenance').classList.toggle('active', target === 'maintenance');
       document.getElementById('tabDevices').classList.toggle('active', target === 'devices');
       document.getElementById('tabInventory').classList.toggle('active', target === 'inventory');
       document.getElementById('tabSpare').classList.toggle('active', target === 'spare');
       document.getElementById('tabTsr').classList.toggle('active', target === 'tsr');
+      document.getElementById('tabBrands').classList.toggle('active', target === 'brands');
       document.getElementById('tabCustomers').classList.toggle('active', target === 'customers');
       document.getElementById('tabMaintenance').classList.toggle('active', target === 'maintenance');
       localStorage.setItem('chyromed_active_tab', target);
@@ -3646,6 +3679,7 @@
       if (target === 'inventory') renderInventoryList();
       if (target === 'spare') loadSpareParts();
       if (target === 'tsr') loadTsrs();
+      if (target === 'brands') loadReferences().then(renderBrandDocsPage);
       if (target === 'customers') loadReferences().then(renderCustomerList);
       if (target === 'maintenance') renderMaintenanceList();
     }
@@ -4159,7 +4193,7 @@
       today.setHours(0, 0, 0, 0);
 
       const scheduled = allRows
-        .filter(r => !!r.next_ppm_date && (!isClientUser() || String(r.location_customer_id) === String(currentUser.client_location_id)))
+        .filter(r => !!r.next_ppm_date && (!isClientUser() || isAllowedClientForCurrentUser(r.location_customer_id)))
         .map(r => {
           const [y, m, d] = r.next_ppm_date.split('-').map(Number);
           const target = new Date(y, m - 1, d);
@@ -4319,6 +4353,9 @@
       document.getElementById('clientLogoutBtn').style.display = restricted ? 'inline-flex' : 'none';
       document.getElementById('tabBtnDevices').style.display = isContractor ? 'none' : '';
       document.getElementById('tabBtnMaintenance').style.display = isContractor ? 'none' : '';
+      document.getElementById('tabBtnBrands').style.display = restricted ? 'none' : '';
+      const brandManageBtn = document.getElementById('brandPageManageBtn');
+      if (brandManageBtn) brandManageBtn.style.display = (isSuper || isAdmin) ? '' : 'none';
       document.getElementById('tabBtnCustomers').style.display = restricted ? 'none' : '';
       document.getElementById('tabBtnInventory').style.display = restricted ? 'none' : '';
       document.getElementById('tabBtnSpare').style.display = restricted ? 'none' : '';
@@ -4333,7 +4370,7 @@
         if (!document.getElementById('tabBtnTsr').classList.contains('active')) {
           switchTab('tsr');
         }
-      } else if (isClient && (document.getElementById('tabBtnCustomers').classList.contains('active') || document.getElementById('tabBtnInventory').classList.contains('active') || document.getElementById('tabBtnSpare').classList.contains('active'))) {
+      } else if (isClient && (document.getElementById('tabBtnBrands').classList.contains('active') || document.getElementById('tabBtnCustomers').classList.contains('active') || document.getElementById('tabBtnInventory').classList.contains('active') || document.getElementById('tabBtnSpare').classList.contains('active'))) {
         switchTab('devices');
       }
     }
@@ -4413,9 +4450,6 @@
       document.getElementById('userError').style.display = 'none';
       initSigPad();
       if (!refLocations.length) await loadReferences();
-      const cSel = document.getElementById('uClientLocation');
-      cSel.innerHTML = '<option value="">— Select Client —</option>' +
-        refLocations.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
       resetUserForm();
       await loadUsersList();
       document.getElementById('usersModal').classList.add('open');
@@ -4425,18 +4459,27 @@
     let selectedContractorDevices = new Set();
 
     function renderContractorClientChecklist() {
-      const box = document.getElementById('uContractorClientsList');
       const countEl = document.getElementById('uAllowedClientsCount');
       if (countEl) countEl.textContent = selectedContractorClients.size;
-      if (!box) return;
-      const q = (document.getElementById('uContractorClientSearch')?.value || '').trim().toLowerCase();
-      const list = refLocations.filter(l => !q || (l.name || '').toLowerCase().includes(q));
-      box.innerHTML = list.length ? list.map(l => `
-        <label style="display:flex; align-items:center; gap:8px; padding:4px 2px; font-size:0.83rem; cursor:pointer; margin:0; color:var(--text);">
-          <input type="checkbox" ${selectedContractorClients.has(l.id) ? 'checked' : ''} onchange="toggleContractorClient(${l.id}, this.checked)" style="width:auto; accent-color:var(--accent);" />
-          <span>${esc(l.name)}</span>
-        </label>
-      `).join('') : '<div class="sub">No matching clients</div>';
+      const clientCountEl = document.getElementById('uClientLinksCount');
+      if (clientCountEl) clientCountEl.textContent = selectedContractorClients.size;
+
+      const targets = [
+        { boxId: 'uContractorClientsList', searchId: 'uContractorClientSearch' },
+        { boxId: 'uClientLinksList', searchId: 'uClientLinkSearch' },
+      ];
+      targets.forEach(({ boxId, searchId }) => {
+        const box = document.getElementById(boxId);
+        if (!box) return;
+        const q = (document.getElementById(searchId)?.value || '').trim().toLowerCase();
+        const list = refLocations.filter(l => !q || (l.name || '').toLowerCase().includes(q));
+        box.innerHTML = list.length ? list.map(l => `
+          <label style="display:flex; align-items:center; gap:8px; padding:4px 2px; font-size:0.83rem; cursor:pointer; margin:0; color:var(--text);">
+            <input type="checkbox" ${selectedContractorClients.has(l.id) ? 'checked' : ''} onchange="toggleContractorClient(${l.id}, this.checked)" style="width:auto; accent-color:var(--accent);" />
+            <span>${esc(l.name)}</span>
+          </label>
+        `).join('') : '<div class="sub">No matching clients</div>';
+      });
     }
 
     function toggleContractorClient(id, checked) {
@@ -4444,6 +4487,8 @@
       else selectedContractorClients.delete(id);
       const countEl = document.getElementById('uAllowedClientsCount');
       if (countEl) countEl.textContent = selectedContractorClients.size;
+      const clientCountEl = document.getElementById('uClientLinksCount');
+      if (clientCountEl) clientCountEl.textContent = selectedContractorClients.size;
     }
 
     function renderContractorDeviceChecklist() {
@@ -4473,7 +4518,6 @@
       const isCli = val === 'client';
       const isCon = val === 'contractor';
       document.getElementById('uClientWrap').style.display = isCli ? 'block' : 'none';
-      document.getElementById('uClientLocation').required = isCli;
       document.getElementById('uContractorAccessWrap').style.display = isCon ? 'block' : 'none';
       document.getElementById('uSigWrap').style.display = isCli ? 'none' : 'block';
       document.getElementById('uStampWrap').style.display = (isCli || isCon) ? 'none' : 'block';
@@ -4483,6 +4527,7 @@
       }
       if (isCli) {
         clearSigPad();
+        renderContractorClientChecklist();
       }
       if (isCon) {
         renderContractorClientChecklist();
@@ -4519,10 +4564,9 @@
       document.getElementById('uPassLabel').textContent = 'Password *';
       document.getElementById('uType').value = 'user';
       document.getElementById('uType').disabled = false;
-      document.getElementById('uClientLocation').value = '';
-      document.getElementById('uClientLocation').disabled = false;
       selectedContractorClients = new Set();
       selectedContractorDevices = new Set();
+      document.getElementById('uClientLinkSearch').value = '';
       document.getElementById('uContractorClientSearch').value = '';
       document.getElementById('uContractorDeviceSearch').value = '';
       onUserTypeChange();
@@ -4561,10 +4605,12 @@
       document.getElementById('uPassLabel').textContent = isSuper ? 'Password' : 'Password (leave blank to keep)';
       document.getElementById('uType').value = u.user_type || 'user';
       document.getElementById('uType').disabled = false;
-      document.getElementById('uClientLocation').value = u.client_location_id ? String(u.client_location_id) : '';
-      document.getElementById('uClientLocation').disabled = false;
-      selectedContractorClients = new Set((u.allowed_client_ids || []).map(Number));
+      const initCids = (u.allowed_client_ids && u.allowed_client_ids.length)
+        ? u.allowed_client_ids
+        : (u.client_location_id ? [u.client_location_id] : []);
+      selectedContractorClients = new Set(initCids.map(Number));
       selectedContractorDevices = new Set((u.allowed_device_ids || []).map(Number));
+      document.getElementById('uClientLinkSearch').value = '';
       document.getElementById('uContractorClientSearch').value = '';
       document.getElementById('uContractorDeviceSearch').value = '';
       onUserTypeChange();
@@ -4602,8 +4648,16 @@
             <div class="sub" style="margin-top:2px;">${esc(u.email || '—')}${u.phone_number ? ' &bull; ' + esc(u.phone_number) : ''}</div>
             ${isSuper ? `<div class="sub mono" style="margin-top:4px; color:var(--text);">Pass: ${esc(u.password_plain || '—')}</div>` : ''}
             <div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap;">
-              <span class="badge badge-md">${esc(roleLabels[u.user_type] || u.user_type)}</span>
-              ${u.user_type === 'client' && u.locations_customers?.name ? `<span class="badge badge-nonmd">${esc(u.locations_customers.name)}</span>` : ''}
+              <span class="badge badge-md">${esc((!isSuper && u.user_type === 'super_admin') ? 'Admin' : (roleLabels[u.user_type] || u.user_type))}</span>
+              ${u.user_type === 'client' ? (() => {
+                const cids = (u.allowed_client_ids && u.allowed_client_ids.length)
+                  ? u.allowed_client_ids
+                  : (u.client_location_id ? [u.client_location_id] : []);
+                return cids.map(cid => {
+                  const cname = refLocations.find(l => Number(l.id) === Number(cid))?.name || (Number(cid) === Number(u.client_location_id) ? u.locations_customers?.name : null) || `Client #${cid}`;
+                  return `<span class="badge badge-nonmd">${esc(cname)}</span>`;
+                }).join('');
+              })() : ''}
               ${u.user_type === 'contractor' ? `<span class="badge badge-nonmd">${(u.allowed_client_ids || []).length} clients, ${(u.allowed_device_ids || []).length} devices</span>` : ''}
               <span class="badge badge-nonmd">${u.user_type === 'contractor' ? 'Approved Stamp Only' : (u.can_use_stamp !== false ? (u.stamp_path === 'stamps/adibStamp.png' ? 'Adib Stamp' : 'Chyromed Stamp') : 'No Stamp')}</span>
             </div>
@@ -4630,12 +4684,19 @@
       fd.append('email', document.getElementById('uEmail').value.trim());
       fd.append('phone_number', document.getElementById('uPhone').value.trim());
       fd.append('password', document.getElementById('uPassword').value);
-      fd.append('user_type', document.getElementById('uType').value);
+      const uTypeVal = document.getElementById('uType').value;
+      const clientIdsArr = [...selectedContractorClients];
+      if (uTypeVal === 'client' && !clientIdsArr.length) {
+        errBox.textContent = 'Please select at least one linked client.';
+        errBox.style.display = 'block';
+        return;
+      }
+      fd.append('user_type', uTypeVal);
       fd.append('enabled', document.getElementById('uEnabled').checked ? 'true' : 'false');
       fd.append('can_use_stamp', document.getElementById('uCanUseStamp').checked ? 'true' : 'false');
       fd.append('stamp_path', document.getElementById('uStampPath').value);
-      fd.append('client_location_id', document.getElementById('uClientLocation').value);
-      fd.append('allowed_client_ids', JSON.stringify([...selectedContractorClients]));
+      fd.append('client_location_id', (uTypeVal === 'client' && clientIdsArr.length) ? String(clientIdsArr[0]) : '');
+      fd.append('allowed_client_ids', JSON.stringify(clientIdsArr));
       fd.append('allowed_device_ids', JSON.stringify([...selectedContractorDevices]));
       const sigInput = document.getElementById('uSignature');
       if (sigInput.files && sigInput.files.length) {
@@ -4771,11 +4832,22 @@
                       <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         <input type="file" id="modelFile-${m.id}" accept="image/*" multiple style="display:none;" onchange="uploadModelImages(${m.id}, this)" />
                         <button type="button" class="secondary sm" onclick="document.getElementById('modelFile-${m.id}').click()">+ Images</button>
+                        <input type="file" id="modelPdfInput-${m.id}" accept="application/pdf" multiple style="display:none;" onchange="uploadEntityPdfs('models', ${m.id}, this)" />
+                        <button type="button" class="secondary sm" onclick="document.getElementById('modelPdfInput-${m.id}').click()">+ PDF</button>
                         <button type="button" class="secondary sm" onclick="startEditModel(${m.id})">Edit</button>
                         <button type="button" class="danger-outline sm" onclick="deleteModel(${m.id})">Remove</button>
                       </div>
                     `}
                   </div>
+                  ${(() => {
+                    const mDocs = refModelDocs.filter(d => d.model_id === m.id);
+                    if (!mDocs.length) return '';
+                    return `
+                      <div style="margin-left:10px; padding-left:8px; border-left:2px solid var(--blue); display:flex; flex-direction:column; gap:4px;">
+                        ${mDocs.map(d => renderPdfDocRow('models', m.id, d, true)).join('')}
+                      </div>
+                    `;
+                  })()}
                   ${mImgs.length ? `
                     <div class="photo-grid">
                       ${mImgs.map(img => {
@@ -4796,15 +4868,199 @@
               `;
             }).join('') : '<div class="sub" style="padding-top:4px;">No models under this brand yet.</div>'}
           </div>
+          <div style="margin-left:12px; padding:10px 12px; background:var(--surface-2); border-left:3px solid var(--blue); border-radius:0 10px 10px 0; display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:0.85rem;">Brand PDF Documents (${refBrandDocs.filter(d => d.brand_id === b.id).length})</strong>
+              <div>
+                <input type="file" id="brandPdfInput-${b.id}" accept="application/pdf" multiple style="display:none;" onchange="uploadBrandPdfs(${b.id}, this)" />
+                <button type="button" class="secondary sm" onclick="document.getElementById('brandPdfInput-${b.id}').click()">+ Upload PDF</button>
+              </div>
+            </div>
+            ${(() => {
+              const docs = refBrandDocs.filter(d => d.brand_id === b.id);
+              if (!docs.length) return '<div class="sub">No PDF files uploaded for this brand yet.</div>';
+              return docs.map(d => renderPdfDocRow('brands', b.id, d, true)).join('');
+            })()}
+          </div>
         </div>
       `;
       }).join('');
+    }
+
+    function renderPdfDocRow(ownerType, ownerId, d, canManage) {
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:4px 0; border-top:1px solid var(--border);">
+          <div style="min-width:0; flex:1;">
+            <div style="font-size:0.84rem; font-weight:500; word-break:break-word;">&#128196; ${esc(d.file_name)}</div>
+            <div class="sub" style="font-size:0.72rem;">${d.uploaded_by ? 'By ' + esc(d.uploaded_by) : ''}${d.created_at ? ' &bull; ' + esc(new Date(d.created_at).toLocaleDateString()) : ''}</div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <a href="/files/${ownerType}/${ownerId}/documents/${d.id}" target="_blank" style="text-decoration:none; padding:4px 9px; border-radius:6px; background:var(--accent); color:#fff; font-size:0.75rem; font-weight:600;">View PDF</a>
+            <a href="/files/${ownerType}/${ownerId}/documents/${d.id}?download=1" style="text-decoration:none; padding:4px 8px; border-radius:6px; border:1px solid var(--border); color:var(--text); font-size:0.75rem;">Download</a>
+            ${canManage ? `<button type="button" class="danger-outline sm" style="padding:4px 8px; font-size:0.75rem;" onclick="deleteEntityPdf('${ownerType}', ${ownerId}, ${d.id})">Delete</button>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    async function uploadEntityPdfs(ownerType, ownerId, input) {
+      if (!isAdminOrSuper() && currentUser?.user_type !== 'user') return;
+      const files = Array.from(input.files || []);
+      if (!files.length) return;
+      const fd = new FormData();
+      files.forEach(f => fd.append('files', f));
+      try {
+        const res = await fetch(`/files/${ownerType}/${ownerId}/documents`, { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || 'Failed to upload PDF');
+        await loadReferences();
+        renderBrandsManageList();
+        renderBrandDocsPage();
+      } catch (err) {
+        alert(err.message || 'Failed to upload PDF');
+      } finally {
+        input.value = '';
+      }
+    }
+
+    async function deleteEntityPdf(ownerType, ownerId, docId) {
+      if (!isAdminOrSuper()) return;
+      if (!confirm('Delete this PDF document?')) return;
+      try {
+        const res = await fetch(`/files/${ownerType}/${ownerId}/documents/${docId}`, { method: 'DELETE' });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.detail || 'Failed to delete PDF');
+        }
+        await loadReferences();
+        renderBrandsManageList();
+        renderBrandDocsPage();
+      } catch (err) {
+        alert(err.message || 'Failed to delete PDF');
+      }
+    }
+
+    function uploadBrandPdfs(brandId, input) { return uploadEntityPdfs('brands', brandId, input); }
+    function deleteBrandPdf(brandId, docId) { return deleteEntityPdf('brands', brandId, docId); }
+
+    function resetBrandPageFilters() {
+      const inp = document.getElementById('brandPageSearch');
+      if (inp) inp.value = '';
+      renderBrandDocsPage();
+    }
+
+    function renderBrandDocsPage() {
+      const box = document.getElementById('brandDocsList');
+      const countEl = document.getElementById('brandPageCount');
+      if (!box) return;
+      const q = (document.getElementById('brandPageSearch')?.value || '').trim().toLowerCase();
+      const canManage = isAdminOrSuper();
+      const canUploadPdf = canManage || currentUser?.user_type === 'user';
+
+      const items = refBrands.map(b => {
+        const models = refModels.filter(m => m.brand_id === b.id);
+        const docs = refBrandDocs.filter(d => d.brand_id === b.id);
+        if (!q) return { brand: b, models, docs };
+        const brandHit = (b.name || '').toLowerCase().includes(q);
+        const mHits = models.filter(m => {
+          const mDocs = refModelDocs.filter(d => d.model_id === m.id);
+          return (m.model_name || '').toLowerCase().includes(q)
+            || (m.item_code || '').toLowerCase().includes(q)
+            || mDocs.some(d => (d.file_name || '').toLowerCase().includes(q));
+        });
+        const dHits = docs.filter(d => (d.file_name || '').toLowerCase().includes(q));
+        if (!brandHit && !mHits.length && !dHits.length) return null;
+        return {
+          brand: b,
+          models: brandHit ? models : mHits,
+          docs: brandHit ? docs : dHits,
+        };
+      }).filter(Boolean);
+
+      if (countEl) {
+        const totalModels = items.reduce((s, x) => s + x.models.length, 0);
+        const visibleModelIds = new Set(items.flatMap(x => x.models.map(m => m.id)));
+        const totalDocs = items.reduce((s, x) => s + x.docs.length, 0) + refModelDocs.filter(d => visibleModelIds.has(d.model_id)).length;
+        countEl.textContent = `Showing ${items.length} brand${items.length === 1 ? '' : 's'}, ${totalModels} model${totalModels === 1 ? '' : 's'}, ${totalDocs} PDF document${totalDocs === 1 ? '' : 's'}`;
+      }
+
+      if (!items.length) {
+        box.innerHTML = '<div class="card"><div class="sub">No matching brands, models, or PDF documents found.</div></div>';
+        return;
+      }
+
+      box.innerHTML = items.map(({ brand: b, models, docs }) => `
+        <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div class="brand-head">
+              ${renderBrandAvatar(b, b.name)}
+              <div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong style="font-size:1.05rem;">${esc(b.name)}</strong>
+                  <span class="badge badge-nonmd">${models.length} model${models.length === 1 ? '' : 's'}</span>
+                  <span class="badge badge-md">${docs.length} PDF${docs.length === 1 ? '' : 's'}</span>
+                </div>
+              </div>
+            </div>
+            ${canUploadPdf ? `
+              <div>
+                <input type="file" id="brandPagePdf-${b.id}" accept="application/pdf" multiple style="display:none;" onchange="uploadBrandPdfs(${b.id}, this)" />
+                <button type="button" class="secondary sm" onclick="document.getElementById('brandPagePdf-${b.id}').click()">+ Upload PDF</button>
+              </div>
+            ` : ''}
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+            <div style="padding:10px 12px; background:var(--surface-2); border-left:3px solid var(--accent); border-radius:0 10px 10px 0;">
+              <div style="font-size:0.82rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:8px;">Models &amp; Model PDFs</div>
+              ${models.length ? `
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  ${models.map(m => {
+                    const mDocs = refModelDocs.filter(d => d.model_id === m.id);
+                    return `
+                    <div style="padding:6px 0; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="font-size:0.88rem; font-weight:600;">${esc(m.model_name)}</span>
+                        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                          ${m.item_code ? `<span class="badge badge-nonmd mono">${esc(m.item_code)}</span>` : ''}
+                          ${imageCountBadge(m.model_images || [])}
+                          <span class="badge badge-md">${mDocs.length} PDF${mDocs.length === 1 ? '' : 's'}</span>
+                          ${canUploadPdf ? `
+                            <input type="file" id="brandPageModelPdf-${m.id}" accept="application/pdf" multiple style="display:none;" onchange="uploadEntityPdfs('models', ${m.id}, this)" />
+                            <button type="button" class="secondary sm" style="padding:3px 8px; font-size:0.74rem;" onclick="document.getElementById('brandPageModelPdf-${m.id}').click()">+ PDF</button>
+                          ` : ''}
+                        </div>
+                      </div>
+                      ${mDocs.length ? `
+                        <div style="margin-left:10px; padding-left:8px; border-left:2px solid var(--accent); display:flex; flex-direction:column; gap:4px;">
+                          ${mDocs.map(d => renderPdfDocRow('models', m.id, d, canManage)).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                  }).join('')}
+                </div>
+              ` : '<div class="sub">No models under this brand.</div>'}
+            </div>
+
+            <div style="padding:10px 12px; background:var(--surface-2); border-left:3px solid var(--blue); border-radius:0 10px 10px 0;">
+              <div style="font-size:0.82rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:8px;">Brand PDF Documents</div>
+              ${docs.length ? `
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                  ${docs.map(d => renderPdfDocRow('brands', b.id, d, canManage)).join('')}
+                </div>
+              ` : '<div class="sub">No PDF files uploaded for this brand yet.</div>'}
+            </div>
+          </div>
+        </div>
+      `).join('');
     }
 
     async function refreshBrandModelData() {
       await loadData();
       if (allSpareParts.length) await loadSpareParts();
       renderBrandsManageList();
+      renderBrandDocsPage();
     }
 
     async function addBrandFromModal(e) {
@@ -5150,7 +5406,7 @@
       const clientFilter = document.getElementById('tsrClientFilter').value;
       const signedFilter = document.getElementById('tsrSignedFilter')?.value || 'all';
       const list = allTsrs.filter(t => {
-        if (isClientUser() && String(t.location_customer_id) !== String(currentUser.client_location_id)) return false;
+        if (isClientUser() && !isAllowedClientForCurrentUser(t.location_customer_id)) return false;
         if (isContractorUser() && Number(t.created_by_user_id) !== Number(currentUser.id)) return false;
         if (signedFilter === 'signed' && !t.signed_tsr_path) return false;
         if (signedFilter === 'not_signed' && t.signed_tsr_path) return false;

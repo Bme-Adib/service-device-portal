@@ -227,6 +227,12 @@ CREATE TABLE IF NOT EXISTS contractor_devices (
     PRIMARY KEY (user_id, device_id)
 );
 
+CREATE TABLE IF NOT EXISTS client_user_clients (
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    location_customer_id INT NOT NULL REFERENCES locations_customers(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, location_customer_id)
+);
+
 CREATE TABLE IF NOT EXISTS activity_logs (
     id SERIAL PRIMARY KEY,
     user_id INT REFERENCES users(id) ON DELETE SET NULL,
@@ -259,8 +265,26 @@ INSERT INTO white_label_settings (id, brand_name, company_name, company_address,
 VALUES (1, 'Chyromed Works', 'Chyromed Works Sdn Bhd (1291717-V)', '39 3, Jalan Medan Setia 1, Bukit Damansara, 50490 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur', '#009b86', 'chyromed.jpg')
 ON CONFLICT (id) DO NOTHING;
 
+CREATE TABLE IF NOT EXISTS brand_documents (
+    id SERIAL PRIMARY KEY,
+    brand_id INT NOT NULL REFERENCES brands(id) ON DELETE CASCADE,
+    file_name TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    uploaded_by TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS model_documents (
+    id SERIAL PRIMARY KEY,
+    model_id INT NOT NULL REFERENCES product_models(id) ON DELETE CASCADE,
+    file_name TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    uploaded_by TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 GRANT USAGE ON SCHEMA public TO web_anon;
-GRANT SELECT, INSERT, UPDATE, DELETE ON brands, product_models, device_images, spare_part_images, model_images, contractor_clients, contractor_devices TO web_anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON brands, product_models, device_images, spare_part_images, model_images, contractor_clients, contractor_devices, client_user_clients, brand_documents, model_documents TO web_anon;
 GRANT SELECT, INSERT ON activity_logs TO web_anon;
 GRANT SELECT, INSERT, UPDATE ON white_label_settings TO web_anon;
 GRANT SELECT, INSERT, UPDATE ON locations_customers, stock_locations, traceability_logs, technical_service_reports, device_returns TO web_anon;
